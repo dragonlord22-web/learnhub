@@ -12,8 +12,8 @@ Stack: Next.js 15, PostgreSQL, Anthropic API. No third-party auth or database se
 4. Open the service Variables and add:
    - DATABASE_URL: use the reference `${{Postgres.DATABASE_URL}}`
    - SESSION_SECRET: a long random string, 32 or more characters
-   - ANTHROPIC_API_KEY: your key
-   - ANTHROPIC_MODEL: claude-sonnet-5-5
+   - GEMINI_API_KEY: a free key from aistudio.google.com/apikey (for testing)
+   - Later, switch to Claude: add ANTHROPIC_API_KEY and set AI_PROVIDER=anthropic
    - LECTURER_CODE: optional. If set, people need it to sign up as a lecturer.
 5. Open Settings, then Networking, and click Generate Domain.
 
@@ -60,5 +60,18 @@ You need a local PostgreSQL database for DATABASE_URL.
 
 1. Create a free Neon project. Copy the connection string.
 2. Import this GitHub repo in Vercel.
-3. Add these variables before the first deploy: DATABASE_URL (the Neon string), DATABASE_SSL=true, SESSION_SECRET, ANTHROPIC_API_KEY, ANTHROPIC_MODEL, and optionally LECTURER_CODE.
+3. Add these variables before the first deploy: DATABASE_URL (the Neon string), DATABASE_SSL=true, SESSION_SECRET, GEMINI_API_KEY, and optionally LECTURER_CODE.
 4. Deploy. The build creates the tables in Neon.
+
+## AI providers
+
+The app picks a provider with AI_PROVIDER, or uses the first key it finds.
+
+- gemini: free tier for testing. Uses GEMINI_API_KEY.
+- groq: free tier, fast, small token limits. Uses GROQ_API_KEY.
+- openrouter: free models, low daily limits. Uses OPENROUTER_API_KEY and usually needs AI_MODEL.
+- anthropic: Claude, for production. Uses ANTHROPIC_API_KEY.
+
+Free tiers often use prompts to train models. Test with sample notes only. Use Claude before real students and real lecture files.
+
+To switch to Claude: add ANTHROPIC_API_KEY, set AI_PROVIDER=anthropic, redeploy.

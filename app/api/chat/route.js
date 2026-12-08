@@ -28,7 +28,7 @@ export async function POST(req) {
     const text = await ask(chatPrompt(retrieve(mats, message, 6), history, message), 1500)
     return json({ text })
   } catch (e) {
-    const msg = String(e && e.message).startsWith('AI is not set up') ? e.message : 'The AI request failed. Try again.'
+    const msg = String(e && e.message).startsWith('AI ') ? e.message : 'The AI request failed. Try again.'
     return json({ error: msg }, 502)
   }
 }
