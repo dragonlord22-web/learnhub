@@ -2,33 +2,34 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { useMe } from '@/components/Shell'
+import { api } from '@/lib/api'
 import { PageHead } from '@/components/ui'
 import QuizPlayer, { buildItems } from '@/components/QuizPlayer'
 
 export default function Practice() {
   const { id } = useParams()
-  const { me, course, sb } = useMe()
+  const { course } = useMe()
   const [rows, setRows] = useState([])
   const [topic, setTopic] = useState('')
   const [items, setItems] = useState(null)
   const [err, setErr] = useState('')
 
   useEffect(() => {
-    sb.from('questions').select('id,type,topic,section,material_id,payload').eq('course_id', id).eq('status', 'published').then(({ data }) => setRows(data || []))
+    api('/api/courses/' + id + '/questions').then((j) => setRows(j.questions)).catch((x) => setErr(x.message))
   }, [id])
 
   const topics = [...new Set(rows.map((r) => r.topic).filter(Boolean))]
 
   function start() {
-    const pool = rows.filter((r) => !topic || r.topic === topic)
-    setItems(buildItems(pool, 10))
+    setItems(buildItems(rows.filter((r) => !topic || r.topic === topic), 10))
   }
 
-  async function finish(res) {
-    const { error } = await sb.from('attempts').insert(
-      res.map((r) => ({ user_id: me.id, course_id: id, question_id: r.question_id, material_id: r.material_id, topic: r.topic, section: r.section, ok: r.ok }))
-    )
-    if (error) setErr('Your score could not be saved: ' + error.message)
+  async function finish(results) {
+    try {
+      await api('/api/courses/' + id + '/attempts', { method: 'POST', body: { results } })
+    } catch (x) {
+      setErr('Your score could not be saved: ' + x.message)
+    }
   }
 
   return (

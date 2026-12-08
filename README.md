@@ -2,42 +2,56 @@
 
 Lecture materials, AI practice questions, an AI study assistant, progress tracking and a lecturer dashboard.
 
-Stack: Next.js 15 (App Router), Supabase (auth, Postgres, row-level security), Anthropic API.
+Stack: Next.js 15, PostgreSQL, Anthropic API. No third-party auth or database service. Runs on Railway.
 
-## Setup
+## Deploy on Railway
 
-1. Create a Supabase project.
-2. Open the SQL editor and run `supabase/schema.sql`.
-3. In Supabase, go to Authentication and decide if email confirmation stays on. For quick testing, turn it off.
-4. Copy `.env.example` to `.env.local` and fill in the four values.
-5. Install and run:
+1. Push this repo to GitHub.
+2. In Railway, create a new project and add a PostgreSQL database.
+3. Add a service from this GitHub repo.
+4. Open the service Variables and add:
+   - DATABASE_URL: use the reference `${{Postgres.DATABASE_URL}}`
+   - SESSION_SECRET: a long random string, 32 or more characters
+   - ANTHROPIC_API_KEY: your key
+   - ANTHROPIC_MODEL: claude-sonnet-5-5
+   - LECTURER_CODE: optional. If set, people need it to sign up as a lecturer.
+5. Open Settings, then Networking, and click Generate Domain.
+
+The start command creates the database tables on every boot. You run no SQL by hand.
+
+## Run on your computer
 
 ```
+cp .env.example .env.local   # fill in the values
 npm install
+npm run migrate
 npm run dev
 ```
 
-6. Open http://localhost:3000. Create one lecturer account and one student account.
+You need a local PostgreSQL database for DATABASE_URL.
 
 ## Test flow
 
-1. Lecturer: create a course, upload a PDF, Word or PowerPoint file, generate questions, publish them.
-2. Student: join with the course code, practise, ask the assistant, open My progress.
-3. Lecturer: open the Dashboard to see scores and weak topics.
+1. Create a lecturer account. Create a course. Upload a PDF, Word or PowerPoint file. Generate questions. Publish them.
+2. Create a student account in another browser. Join with the course code. Practise. Ask the assistant. Open My progress.
+3. Back as lecturer, open the Dashboard.
 
-## How privacy works
+## How access works
 
-- Every table has row-level security. Students read only their own attempts. Lecturers read attempts only for their own courses.
-- Students see only published questions of courses they joined.
+- Every API route checks the signed-in user. Lecturers reach only their own courses.
+- Students see only courses they joined and only published questions.
+- A student reads only their own scores. Lecturers read class scores for their own courses.
+- Passwords are hashed with bcrypt. Sessions are signed cookies, httpOnly.
 - The AI receives course text and the question. It never receives student names or emails.
-- The Anthropic key stays on the server in the API routes.
+- The Anthropic key stays on the server.
 
 ## Known gaps before a university pilot
 
-- Anyone picks "lecturer" at sign-up. Add an invite code or admin approval.
+- Set LECTURER_CODE, or anyone can sign up as a lecturer.
 - Scanned PDFs need OCR.
 - Material text is capped at 120,000 characters.
-- Add rate limits on the AI routes to control cost.
+- Add rate limits on sign-in and the AI routes.
+- Add password reset and email confirmation.
 - Add a data export and delete option for students.
 - "German-type" questions are a matching placeholder until the format is confirmed.
 - This code has not been run. Expect small fixes on first launch.

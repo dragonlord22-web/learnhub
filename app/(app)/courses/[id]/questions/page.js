@@ -2,11 +2,12 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { useMe } from '@/components/Shell'
+import { api } from '@/lib/api'
 import { PageHead, QuestionBody, TYPES } from '@/components/ui'
 
 export default function Questions() {
   const { id } = useParams()
-  const { course, sb } = useMe()
+  const { course } = useMe()
   const [mats, setMats] = useState([])
   const [qs, setQs] = useState([])
   const [mid, setMid] = useState('')
@@ -17,11 +18,15 @@ export default function Questions() {
   const [info, setInfo] = useState('')
 
   async function load() {
-    const { data: m } = await sb.from('materials').select('id,name').eq('course_id', id).order('created_at', { ascending: false })
-    const { data: q } = await sb.from('questions').select('id,type,topic,section,status,payload').eq('course_id', id).order('created_at', { ascending: false })
-    setMats(m || [])
-    setQs(q || [])
-    if (m && m.length && !mid) setMid(m[0].id)
+    try {
+      const m = await api('/api/courses/' + id + '/materials?light=1')
+      const q = await api('/api/courses/' + id + '/questions')
+      setMats(m.materials)
+      setQs(q.questions)
+      if (m.materials.length && !mid) setMid(m.materials[0].id)
+    } catch (x) {
+      setErr(x.message)
+    }
   }
   useEffect(() => { load() }, [id])
 
@@ -33,33 +38,26 @@ export default function Questions() {
     if (!types.length) return setErr('Pick at least one question type.')
     setBusy(true)
     try {
-      const r = await fetch('/api/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ materialId: mid, count: parseInt(n, 10), types }),
-      })
-      const j = await r.json()
-      if (!r.ok) throw new Error(j.error || 'Generation failed.')
+      const j = await api('/api/generate', { method: 'POST', body: { materialId: mid, count: parseInt(n, 10), types } })
       setInfo(j.added + ' draft questions added. Review them, then publish.')
-      load()
+      await load()
     } catch (x) {
       setErr(x.message)
     }
     setBusy(false)
   }
 
-  async function setStatus(qid, status) {
-    await sb.from('questions').update({ status }).eq('id', qid)
-    load()
+  async function act(fn) {
+    try {
+      await fn()
+      await load()
+    } catch (x) {
+      setErr(x.message)
+    }
   }
-  async function del(qid) {
-    await sb.from('questions').delete().eq('id', qid)
-    load()
-  }
-  async function publishAll() {
-    await sb.from('questions').update({ status: 'published' }).eq('course_id', id).eq('status', 'draft')
-    load()
-  }
+  const setStatus = (qid, status) => act(() => api('/api/questions/' + qid, { method: 'PATCH', body: { status } }))
+  const del = (qid) => act(() => api('/api/questions/' + qid, { method: 'DELETE' }))
+  const publishAll = () => act(() => api('/api/courses/' + id + '/questions/publish-all', { method: 'POST' }))
 
   const drafts = qs.filter((q) => q.status !== 'published').length
 

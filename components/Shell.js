@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams, usePathname, useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
+import { api } from '@/lib/api'
 import { initials } from '@/components/ui'
 
 const Ctx = createContext(null)
@@ -23,7 +23,6 @@ const Ico = ({ n }) => (
 )
 
 export default function Shell({ children }) {
-  const sb = createClient()
   const router = useRouter()
   const path = usePathname()
   const params = useParams()
@@ -31,21 +30,20 @@ export default function Shell({ children }) {
   const [course, setCourse] = useState(null)
 
   useEffect(() => {
-    ;(async () => {
-      const { data } = await sb.auth.getUser()
-      if (!data.user) return router.replace('/login')
-      const { data: p } = await sb.from('profiles').select('id,name,role').eq('id', data.user.id).single()
-      setMe(p)
-    })()
+    api('/api/me')
+      .then((j) => setMe(j.me))
+      .catch(() => router.replace('/login'))
   }, [])
 
   useEffect(() => {
     if (!params.id) return setCourse(null)
-    sb.from('courses').select('id,title,code,lecturer_id').eq('id', params.id).maybeSingle().then(({ data }) => setCourse(data))
+    api('/api/courses/' + params.id)
+      .then((j) => setCourse(j.course))
+      .catch(() => setCourse(null))
   }, [params.id])
 
   async function signOut() {
-    await sb.auth.signOut()
+    await api('/api/auth/signout', { method: 'POST' }).catch(() => {})
     router.replace('/login')
     router.refresh()
   }
@@ -53,13 +51,13 @@ export default function Shell({ children }) {
   if (!me) return <div className="main"><p className="mut">Loading...</p></div>
 
   const lect = me.role === 'lecturer'
-  const base = course ? '/courses/' + course.id : null
+  const base = params.id ? '/courses/' + params.id : null
   const tabs = lect
     ? [['dashboard', 'Dashboard', 'chart'], ['materials', 'Materials', 'book'], ['questions', 'Questions', 'list'], ['assistant', 'AI assistant', 'chat']]
     : [['materials', 'Materials', 'book'], ['practice', 'Practice', 'target'], ['progress', 'My progress', 'chart'], ['assistant', 'AI assistant', 'chat']]
 
   return (
-    <Ctx.Provider value={{ me, course, sb }}>
+    <Ctx.Provider value={{ me, course }}>
       <div className="shell">
         <aside className="side">
           <div className="logo">

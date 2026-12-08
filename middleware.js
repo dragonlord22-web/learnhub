@@ -1,31 +1,20 @@
-import { createServerClient } from '@supabase/ssr'
 import { NextResponse } from 'next/server'
+import { jwtVerify } from 'jose'
 
 export async function middleware(req) {
-  let res = NextResponse.next({ request: req })
-  const sb = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    {
-      cookies: {
-        getAll() {
-          return req.cookies.getAll()
-        },
-        setAll(list) {
-          list.forEach(({ name, value }) => req.cookies.set(name, value))
-          res = NextResponse.next({ request: req })
-          list.forEach(({ name, value, options }) => res.cookies.set(name, value, options))
-        },
-      },
-    }
-  )
-  const {
-    data: { user },
-  } = await sb.auth.getUser()
   const path = req.nextUrl.pathname
-  if (!user && !path.startsWith('/login')) return NextResponse.redirect(new URL('/login', req.url))
-  if (user && path.startsWith('/login')) return NextResponse.redirect(new URL('/', req.url))
-  return res
+  const token = req.cookies.get('session')?.value
+  let ok = false
+  if (token && process.env.SESSION_SECRET) {
+    try {
+      await jwtVerify(token, new TextEncoder().encode(process.env.SESSION_SECRET))
+      ok = true
+    } catch {}
+  }
+  if (path.startsWith('/api/')) return NextResponse.next()
+  if (!ok && !path.startsWith('/login')) return NextResponse.redirect(new URL('/login', req.url))
+  if (ok && path.startsWith('/login')) return NextResponse.redirect(new URL('/', req.url))
+  return NextResponse.next()
 }
 
 export const config = {

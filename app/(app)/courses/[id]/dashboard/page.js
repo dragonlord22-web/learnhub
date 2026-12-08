@@ -2,42 +2,36 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { useMe } from '@/components/Shell'
+import { api } from '@/lib/api'
 import { PageHead, Stat, Pill, TopicRows, topicStats, initials } from '@/components/ui'
 
 export default function Dashboard() {
   const { id } = useParams()
-  const { course, sb } = useMe()
-  const [students, setStudents] = useState([])
-  const [attempts, setAttempts] = useState([])
-  const [published, setPublished] = useState(0)
+  const { course } = useMe()
+  const [d, setD] = useState({ students: [], attempts: [], published: 0 })
+  const [err, setErr] = useState('')
 
   useEffect(() => {
-    ;(async () => {
-      const { data: e } = await sb.from('enrollments').select('user_id,profiles(name)').eq('course_id', id)
-      const { data: a } = await sb.from('attempts').select('user_id,topic,section,material_id,ok,created_at').eq('course_id', id)
-      const { count } = await sb.from('questions').select('id', { count: 'exact', head: true }).eq('course_id', id).eq('status', 'published')
-      setStudents(e || [])
-      setAttempts(a || [])
-      setPublished(count || 0)
-    })()
+    api('/api/courses/' + id + '/dashboard').then(setD).catch((x) => setErr(x.message))
   }, [id])
 
-  const rows = students.map((s) => {
-    const log = attempts.filter((a) => a.user_id === s.user_id)
-    const ok = log.filter((l) => l.ok).length
-    const last = log.length ? Math.max(...log.map((l) => new Date(l.created_at).getTime())) : 0
-    return { name: (s.profiles && s.profiles.name) || 'Student', n: log.length, pct: log.length ? Math.round((100 * ok) / log.length) : null, last }
-  })
-  const avg = attempts.length ? Math.round((100 * attempts.filter((a) => a.ok).length) / attempts.length) : null
+  const rows = d.students.map((s) => ({
+    name: s.name || 'Student',
+    n: s.n,
+    pct: s.n ? Math.round((100 * s.ok) / s.n) : null,
+    last: s.last ? new Date(s.last).getTime() : 0,
+  }))
+  const avg = d.attempts.length ? Math.round((100 * d.attempts.filter((a) => a.ok).length) / d.attempts.length) : null
 
   return (
     <>
       <PageHead crumb={course?.title} title="Dashboard" />
+      {err && <div className="alert e">{err}</div>}
       <div className="stats">
-        <Stat k="Students" v={students.length} />
+        <Stat k="Students" v={d.students.length} />
         <Stat k="Practising" v={rows.filter((r) => r.n).length} />
         <Stat k="Class average" v={avg == null ? '-' : avg + '%'} />
-        <Stat k="Published questions" v={published} />
+        <Stat k="Published questions" v={d.published} />
       </div>
       <div className="grid2">
         <div className="card">
@@ -73,7 +67,7 @@ export default function Dashboard() {
         </div>
         <div className="card">
           <h3>Topics to revisit</h3>
-          {!attempts.length ? <div className="empty">Scores appear after students practise.</div> : <TopicRows stats={topicStats(attempts).slice(0, 6)} />}
+          {!d.attempts.length ? <div className="empty">Scores appear after students practise.</div> : <TopicRows stats={topicStats(d.attempts).slice(0, 6)} />}
         </div>
       </div>
     </>

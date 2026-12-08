@@ -1,5 +1,5 @@
-import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { q } from '@/lib/db'
+import { json, needUser, courseAccess } from '@/lib/access'
 import { extractFromFile } from '@/lib/extract'
 
 export const runtime = 'nodejs'
@@ -9,39 +9,38 @@ const MAX_BYTES = 20 * 1024 * 1024
 const MAX_CHARS = 120000
 
 export async function POST(req) {
-  const sb = await createClient()
-  const {
-    data: { user },
-  } = await sb.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
+  const { user, res } = await needUser()
+  if (res) return res
 
   const fd = await req.formData()
   const file = fd.get('file')
   const courseId = fd.get('courseId')
-  if (!file || typeof file === 'string' || !courseId) return NextResponse.json({ error: 'Missing file or course.' }, { status: 400 })
+  if (!file || typeof file === 'string' || !courseId) return json({ error: 'Missing file or course.' }, 400)
 
-  const { data: course } = await sb.from('courses').select('id').eq('id', courseId).eq('lecturer_id', user.id).maybeSingle()
-  if (!course) return NextResponse.json({ error: 'Only the course lecturer can upload.' }, { status: 403 })
-  if (file.size > MAX_BYTES) return NextResponse.json({ error: 'File is larger than 20 MB.' }, { status: 413 })
+  const acc = await courseAccess(user, String(courseId))
+  if (!acc || !acc.owner) return json({ error: 'Only the course lecturer can upload.' }, 403)
+  if (file.size > MAX_BYTES) return json({ error: 'File is larger than 20 MB.' }, 413)
 
   let text
   try {
     text = (await extractFromFile(file.name, Buffer.from(await file.arrayBuffer()))).trim()
   } catch (e) {
-    return NextResponse.json({ error: e.message || 'Could not read the file.' }, { status: 400 })
+    return json({ error: e.message || 'Could not read the file.' }, 400)
   }
   const plain = text.replace(/\[\[(Page|Slide) \d+\]\]/g, '').trim()
-  if (plain.length < 200)
-    return NextResponse.json({ error: 'Not enough text found. Scanned files need OCR, which is not built yet.' }, { status: 400 })
+  if (plain.length < 200) return json({ error: 'Not enough text found. Scanned files need OCR, which is not built yet.' }, 400)
 
   const trimmed = text.length > MAX_CHARS
   if (trimmed) text = text.slice(0, MAX_CHARS)
+  // Postgres text cannot hold null bytes.
+  text = text.replace(/\u0000/g, '')
 
-  const { data, error } = await sb
-    .from('materials')
-    .insert({ course_id: courseId, name: file.name, text, chars: plain.length, trimmed })
-    .select('id')
-    .single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-  return NextResponse.json({ id: data.id, trimmed })
+  const r = await q('insert into materials (course_id,name,text,chars,trimmed) values ($1,$2,$3,$4,$5) returning id', [
+    courseId,
+    String(file.name).slice(0, 200),
+    text,
+    plain.length,
+    trimmed,
+  ])
+  return json({ id: r.rows[0].id, trimmed })
 }

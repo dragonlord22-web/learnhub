@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { useMe } from '@/components/Shell'
+import { api } from '@/lib/api'
 import { PageHead } from '@/components/ui'
 
 const ext = (n) => {
@@ -11,17 +12,14 @@ const ext = (n) => {
 
 export default function Materials() {
   const { id } = useParams()
-  const { me, course, sb } = useMe()
+  const { me, course } = useMe()
   const lect = me.role === 'lecturer'
   const [mats, setMats] = useState([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [info, setInfo] = useState('')
 
-  async function load() {
-    const { data } = await sb.from('materials').select('id,name,text,chars,trimmed,created_at').eq('course_id', id).order('created_at', { ascending: false })
-    setMats(data || [])
-  }
+  const load = () => api('/api/courses/' + id + '/materials').then((j) => setMats(j.materials)).catch((x) => setErr(x.message))
   useEffect(() => { load() }, [id])
 
   async function upload(e) {
@@ -35,9 +33,7 @@ export default function Materials() {
     fd.append('file', file)
     fd.append('courseId', id)
     try {
-      const r = await fetch('/api/materials', { method: 'POST', body: fd })
-      const j = await r.json()
-      if (!r.ok) throw new Error(j.error || 'Upload failed.')
+      const j = await api('/api/materials', { method: 'POST', body: fd })
       setInfo(j.trimmed ? 'Uploaded. The file was long, so only the first 120,000 characters are kept.' : 'Uploaded and indexed.')
       load()
     } catch (x) {
@@ -47,8 +43,12 @@ export default function Materials() {
   }
 
   async function del(mid) {
-    await sb.from('materials').delete().eq('id', mid)
-    load()
+    try {
+      await api('/api/materials/' + mid, { method: 'DELETE' })
+      load()
+    } catch (x) {
+      setErr(x.message)
+    }
   }
 
   return (

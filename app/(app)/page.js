@@ -2,63 +2,52 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useMe } from '@/components/Shell'
+import { api } from '@/lib/api'
 import { PageHead, Stat } from '@/components/ui'
 
 export default function Home() {
-  const { me, sb } = useMe()
+  const { me } = useMe()
   const router = useRouter()
   const lect = me.role === 'lecturer'
-  const [courses, setCourses] = useState([])
-  const [attempts, setAttempts] = useState([])
-  const [qCount, setQCount] = useState(0)
+  const [data, setData] = useState({ courses: [], published: 0, answered: 0, correct: 0 })
   const [f, setF] = useState({ title: '', code: '' })
   const [code, setCode] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
-  async function load() {
-    const { data } = await sb
-      .from('courses')
-      .select('id,title,code,enrollments(count),materials(count),questions(count)')
-      .order('created_at', { ascending: false })
-    setCourses(data || [])
-    if (lect) {
-      const { count } = await sb.from('questions').select('id', { count: 'exact', head: true }).eq('status', 'published')
-      setQCount(count || 0)
-    } else {
-      const { data: a } = await sb.from('attempts').select('ok').eq('user_id', me.id)
-      setAttempts(a || [])
-    }
-  }
+  const load = () => api('/api/courses').then(setData).catch((x) => setErr(x.message))
   useEffect(() => { load() }, [])
 
   async function create() {
     setErr('')
-    const title = f.title.trim()
-    const c = f.code.toUpperCase().replace(/\s+/g, '')
-    if (!title || !c) return setErr('Add a title and a code.')
+    if (!f.title.trim() || !f.code.trim()) return setErr('Add a title and a code.')
     setBusy(true)
-    const { error } = await sb.from('courses').insert({ title, code: c, lecturer_id: me.id })
+    try {
+      await api('/api/courses', { method: 'POST', body: f })
+      setF({ title: '', code: '' })
+      await load()
+    } catch (x) {
+      setErr(x.message)
+    }
     setBusy(false)
-    if (error) return setErr(error.code === '23505' ? 'That code is taken.' : error.message)
-    setF({ title: '', code: '' })
-    load()
   }
 
   async function join() {
     setErr('')
     if (!code.trim()) return
     setBusy(true)
-    const { error } = await sb.rpc('join_course', { p_code: code })
+    try {
+      await api('/api/courses/join', { method: 'POST', body: { code } })
+      setCode('')
+      await load()
+    } catch (x) {
+      setErr(x.message)
+    }
     setBusy(false)
-    if (error) return setErr(error.message)
-    setCode('')
-    load()
   }
 
-  const count = (c, k) => (c[k] && c[k][0] ? c[k][0].count : 0)
-  const open = (c) => router.push('/courses/' + c.id)
-  const pct = attempts.length ? Math.round((100 * attempts.filter((a) => a.ok).length) / attempts.length) : null
+  const { courses } = data
+  const pct = data.answered ? Math.round((100 * data.correct) / data.answered) : null
 
   return (
     <>
@@ -70,14 +59,14 @@ export default function Home() {
       {lect ? (
         <div className="stats">
           <Stat k="Courses" v={courses.length} />
-          <Stat k="Students" v={courses.reduce((a, c) => a + count(c, 'enrollments'), 0)} />
-          <Stat k="Materials" v={courses.reduce((a, c) => a + count(c, 'materials'), 0)} />
-          <Stat k="Published questions" v={qCount} />
+          <Stat k="Students" v={courses.reduce((a, c) => a + (c.students || 0), 0)} />
+          <Stat k="Materials" v={courses.reduce((a, c) => a + (c.materials || 0), 0)} />
+          <Stat k="Published questions" v={data.published} />
         </div>
       ) : (
         <div className="stats">
           <Stat k="Courses" v={courses.length} />
-          <Stat k="Questions answered" v={attempts.length} />
+          <Stat k="Questions answered" v={data.answered} />
           <Stat k="Average score" v={pct == null ? '-' : pct + '%'} />
         </div>
       )}
@@ -108,12 +97,12 @@ export default function Home() {
       {!courses.length && <div className="empty">{lect ? 'No courses yet.' : 'You have not joined a course.'}</div>}
       <div className="grid">
         {courses.map((c) => (
-          <div className="ccard" key={c.id} onClick={() => open(c)}>
+          <div className="ccard" key={c.id} onClick={() => router.push('/courses/' + c.id)}>
             <span className="chip">{c.code}</span>
             <b>{c.title}</b>
             <div className="mut">
-              {lect ? count(c, 'enrollments') + ' students · ' : ''}
-              {count(c, 'materials')} materials
+              {lect ? c.students + ' students · ' : ''}
+              {c.materials} materials
             </div>
           </div>
         ))}

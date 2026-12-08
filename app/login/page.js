@@ -1,42 +1,26 @@
 'use client'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
+import { api } from '@/lib/api'
 
 export default function Login() {
-  const sb = createClient()
   const router = useRouter()
   const [mode, setMode] = useState('signin')
-  const [f, setF] = useState({ email: '', password: '', name: '', role: 'student' })
+  const [f, setF] = useState({ email: '', password: '', name: '', role: 'student', lecturerCode: '' })
   const [err, setErr] = useState('')
-  const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
   async function submit(e) {
     e.preventDefault()
     setErr('')
-    setInfo('')
     setBusy(true)
-    if (mode === 'signup') {
-      const { data, error } = await sb.auth.signUp({
-        email: f.email,
-        password: f.password,
-        options: { data: { name: f.name.trim(), role: f.role } },
-      })
-      if (error) setErr(error.message)
-      else if (!data.session) setInfo('Check your email to confirm your account, then sign in.')
-      else {
-        router.replace('/')
-        router.refresh()
-      }
-    } else {
-      const { error } = await sb.auth.signInWithPassword({ email: f.email, password: f.password })
-      if (error) setErr(error.message)
-      else {
-        router.replace('/')
-        router.refresh()
-      }
+    try {
+      await api(mode === 'signup' ? '/api/auth/signup' : '/api/auth/signin', { method: 'POST', body: f })
+      router.replace('/')
+      router.refresh()
+    } catch (x) {
+      setErr(x.message)
     }
     setBusy(false)
   }
@@ -50,7 +34,6 @@ export default function Login() {
         </div>
         <h3 style={{ fontSize: 20, margin: '4px 0 14px' }}>{mode === 'signin' ? 'Sign in' : 'Create your account'}</h3>
         {err && <div className="alert e">{err}</div>}
-        {info && <div className="alert i">{info}</div>}
         {mode === 'signup' && (
           <>
             <div className="t">
@@ -62,6 +45,11 @@ export default function Login() {
                 <option value="lecturer">I am a lecturer</option>
               </select>
             </div>
+            {f.role === 'lecturer' && (
+              <div className="t">
+                <input type="text" placeholder="Lecturer code (if your school gave one)" value={f.lecturerCode} onChange={set('lecturerCode')} />
+              </div>
+            )}
           </>
         )}
         <div className="t">
@@ -75,7 +63,7 @@ export default function Login() {
         </button>
         <div className="mut" style={{ marginTop: 14, textAlign: 'center' }}>
           {mode === 'signin' ? 'New here? ' : 'Have an account? '}
-          <a className="lnk" onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setErr(''); setInfo('') }}>
+          <a className="lnk" onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setErr('') }}>
             {mode === 'signin' ? 'Create an account' : 'Sign in'}
           </a>
         </div>

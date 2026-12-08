@@ -2,20 +2,27 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { useMe } from '@/components/Shell'
+import { api } from '@/lib/api'
 import { PageHead, Stat, Pill, TopicRows, topicStats } from '@/components/ui'
 
 export default function Progress() {
   const { id } = useParams()
-  const { me, course, sb } = useMe()
+  const { course } = useMe()
   const [log, setLog] = useState(null)
   const [mats, setMats] = useState({})
+  const [err, setErr] = useState('')
 
   useEffect(() => {
     ;(async () => {
-      const { data } = await sb.from('attempts').select('topic,section,material_id,ok').eq('course_id', id).eq('user_id', me.id)
-      const { data: m } = await sb.from('materials').select('id,name').eq('course_id', id)
-      setLog(data || [])
-      setMats(Object.fromEntries((m || []).map((x) => [x.id, x.name])))
+      try {
+        const a = await api('/api/courses/' + id + '/attempts')
+        const m = await api('/api/courses/' + id + '/materials?light=1')
+        setLog(a.attempts)
+        setMats(Object.fromEntries(m.materials.map((x) => [x.id, x.name])))
+      } catch (x) {
+        setErr(x.message)
+        setLog([])
+      }
     })()
   }, [id])
 
@@ -24,6 +31,7 @@ export default function Progress() {
     return (
       <>
         <PageHead crumb={course?.title} title="My progress" />
+        {err && <div className="alert e">{err}</div>}
         <div className="empty">Take a practice test to see your progress.</div>
       </>
     )
