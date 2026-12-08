@@ -17,7 +17,7 @@ Stack: Next.js 15, PostgreSQL, Anthropic API. No third-party auth or database se
    - LECTURER_CODE: optional. If set, people need it to sign up as a lecturer.
 5. Open Settings, then Networking, and click Generate Domain.
 
-The start command creates the database tables on every boot. You run no SQL by hand.
+The build and start commands create the database tables. You run no SQL by hand.
 
 ## Run on your computer
 
@@ -55,3 +55,10 @@ You need a local PostgreSQL database for DATABASE_URL.
 - Add a data export and delete option for students.
 - "German-type" questions are a matching placeholder until the format is confirmed.
 - This code has not been run. Expect small fixes on first launch.
+
+## Deploy on Vercel with Neon (no computer needed)
+
+1. Create a free Neon project. Copy the connection string.
+2. Import this GitHub repo in Vercel.
+3. Add these variables before the first deploy: DATABASE_URL (the Neon string), DATABASE_SSL=true, SESSION_SECRET, ANTHROPIC_API_KEY, ANTHROPIC_MODEL, and optionally LECTURER_CODE.
+4. Deploy. The build creates the tables in Neon.

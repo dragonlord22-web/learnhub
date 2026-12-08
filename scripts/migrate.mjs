@@ -3,7 +3,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 
+const soft = process.argv.includes('--soft')
+
 if (!process.env.DATABASE_URL) {
+  if (soft) {
+    console.log('DATABASE_URL is not set. Skipping the database step.')
+    process.exit(0)
+  }
   console.error('DATABASE_URL is not set.')
   process.exit(1)
 }
