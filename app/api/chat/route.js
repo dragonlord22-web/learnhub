@@ -24,8 +24,15 @@ export async function POST(req) {
     .map((m) => (m.role === 'user' ? 'Student: ' : 'Assistant: ') + String(m.text || '').slice(0, 1500))
     .join('\n')
 
+  // Short follow-ups need the earlier questions to find the right notes.
+  const earlier = (Array.isArray(body.history) ? body.history : [])
+    .filter((m) => m.role === 'user')
+    .slice(-2)
+    .map((m) => String(m.text || '').slice(0, 300))
+  const searchText = [message, ...earlier].join(' ')
+
   try {
-    const text = await ask(chatPrompt(retrieve(mats, message, 6), history, message), 1500)
+    const text = await ask(chatPrompt(retrieve(mats, searchText, 8), history, message), 1500)
     return json({ text })
   } catch (e) {
     const msg = String(e && e.message).startsWith('AI ') ? e.message : 'The AI request failed. Try again.'
